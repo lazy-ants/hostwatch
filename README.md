@@ -48,4 +48,4 @@ make smoke   # end-to-end check with a throwaway listener
 
 ## License
 
-MIT © Lazy Ants Agency
+MIT © Lazy Ants
