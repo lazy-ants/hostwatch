@@ -51,3 +51,21 @@ func TestRunReadsStdinAndRejectsBadInput(t *testing.T) {
 		t.Fatalf("no targets should exit 2, got %d", code)
 	}
 }
+
+func TestRunAcceptsFlagsAfterTargets(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := ln.Addr().String()
+	ln.Close()
+
+	var out, errb bytes.Buffer
+	code := run([]string{closed, "-timeout", "300ms"}, strings.NewReader(""), &out, &errb)
+	if code != 1 {
+		t.Fatalf("exit %d, stderr=%q, stdout=%q", code, errb.String(), out.String())
+	}
+	if !strings.Contains(out.String(), closed) {
+		t.Fatalf("target missing from output: %q", out.String())
+	}
+}

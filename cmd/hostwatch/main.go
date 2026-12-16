@@ -23,11 +23,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	file := fs.String("f", "", "file with one host:port per line (\"-\" for stdin)")
 	timeout := fs.Duration("timeout", 3*time.Second, "per-target dial timeout")
 	workers := fs.Int("workers", 8, "max concurrent checks")
-	if err := fs.Parse(args); err != nil {
+	positional, err := parseInterspersed(fs, args)
+	if err != nil {
 		return 2
 	}
 
-	targets, err := loadTargets(*file, fs.Args(), stdin)
+	targets, err := loadTargets(*file, positional, stdin)
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return 2
@@ -54,6 +55,23 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// parseInterspersed parses flags that appear before, between or after positional
+// arguments (the standard flag package stops at the first positional one).
+func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var positional []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		rest := fs.Args()
+		if len(rest) == 0 {
+			return positional, nil
+		}
+		positional = append(positional, rest[0])
+		args = rest[1:]
+	}
 }
 
 func loadTargets(file string, positional []string, stdin io.Reader) ([]hosts.Target, error) {
