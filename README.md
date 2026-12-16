@@ -1,5 +1,7 @@
 # hostwatch
 
+[![CI](https://github.com/lazy-ants/hostwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/lazy-ants/hostwatch/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A small Go CLI that checks TCP reachability of `host:port` targets concurrently and prints a status table.
 
 ```
