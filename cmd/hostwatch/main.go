@@ -1,0 +1,85 @@
+// Command hostwatch checks TCP reachability of host:port targets.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/athlonUA/hostwatch/internal/checker"
+	"github.com/athlonUA/hostwatch/internal/hosts"
+)
+
+func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("hostwatch", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	file := fs.String("f", "", "file with one host:port per line (\"-\" for stdin)")
+	timeout := fs.Duration("timeout", 3*time.Second, "per-target dial timeout")
+	workers := fs.Int("workers", 8, "max concurrent checks")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	targets, err := loadTargets(*file, fs.Args(), stdin)
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return 2
+	}
+	if len(targets) == 0 {
+		fmt.Fprintln(stderr, "usage: hostwatch [-f file] [-timeout 3s] [-workers 8] [host:port ...]")
+		return 2
+	}
+
+	results := checker.CheckAll(context.Background(), &netDialer, targets, *timeout, *workers)
+	tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "STATUS\tLATENCY\tTARGET")
+	down := 0
+	for _, r := range results {
+		status := "UP"
+		if !r.Up {
+			status = "DOWN"
+			down++
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", status, r.Latency.Round(time.Millisecond), r.Target.Addr())
+	}
+	tw.Flush()
+	if down > 0 {
+		return 1
+	}
+	return 0
+}
+
+func loadTargets(file string, positional []string, stdin io.Reader) ([]hosts.Target, error) {
+	var targets []hosts.Target
+	if file != "" {
+		var r io.Reader = stdin
+		if file != "-" {
+			f, err := os.Open(file)
+			if err != nil {
+				return nil, err
+			}
+			defer f.Close()
+			r = f
+		}
+		t, err := hosts.Parse(r)
+		if err != nil {
+			return nil, err
+		}
+		targets = append(targets, t...)
+	}
+	if len(positional) > 0 {
+		t, err := hosts.Parse(strings.NewReader(strings.Join(positional, "\n")))
+		if err != nil {
+			return nil, err
+		}
+		targets = append(targets, t...)
+	}
+	return targets, nil
+}
