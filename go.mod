@@ -1,3 +1,3 @@
-module github.com/athlonUA/hostwatch
+module github.com/lazy-ants/hostwatch
 
 go 1.22

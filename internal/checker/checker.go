@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/athlonUA/hostwatch/internal/hosts"
+	"github.com/lazy-ants/hostwatch/internal/hosts"
 )
 
 // Result is the outcome of checking one target.

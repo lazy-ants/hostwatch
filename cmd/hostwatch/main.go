@@ -11,8 +11,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/athlonUA/hostwatch/internal/checker"
-	"github.com/athlonUA/hostwatch/internal/hosts"
+	"github.com/lazy-ants/hostwatch/internal/checker"
+	"github.com/lazy-ants/hostwatch/internal/hosts"
 )
 
 func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/athlonUA/hostwatch/internal/hosts"
+	"github.com/lazy-ants/hostwatch/internal/hosts"
 )
 
 func listen(t *testing.T) (hosts.Target, func()) {
