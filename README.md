@@ -43,4 +43,4 @@ make smoke   # end-to-end check with a throwaway listener
 
 ## License
 
-MIT © athlonUA
+MIT © Lazy Ants Agency
