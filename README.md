@@ -12,6 +12,9 @@ UP      23ms     github.com:22
 DOWN    3s       127.0.0.1:5432
 ```
 
+Add `-json` for machine-readable output (`[{"target","up","latency_ms","error"}]`).
+Flags may appear before or after the targets.
+
 Exit code: `0` all up, `1` at least one down, `2` usage error.
 
 ## Install

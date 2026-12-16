@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"net"
 	"strings"
 	"testing"
@@ -68,4 +69,43 @@ func TestRunAcceptsFlagsAfterTargets(t *testing.T) {
 	if !strings.Contains(out.String(), closed) {
 		t.Fatalf("target missing from output: %q", out.String())
 	}
+}
+
+func TestRunJSONOutput(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	up := ln.Addr().String()
+
+	dead, _ := net.Listen("tcp", "127.0.0.1:0")
+	down := dead.Addr().String()
+	dead.Close()
+
+	var out, errb bytes.Buffer
+	code := run([]string{"-json", "-timeout", "300ms", up, down}, strings.NewReader(""), &out, &errb)
+	if code != 1 {
+		t.Fatalf("exit %d, stderr=%q", code, errb.String())
+	}
+	var got []struct {
+		Target string `json:"target"`
+		Up     bool   `json:"up"`
+		Error  string `json:"error"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("invalid JSON %q: %v", out.String(), err)
+	}
+	if len(got) != 2 || !got[0].Up || got[0].Target != up || got[1].Up || got[1].Error == "" {
+		t.Fatalf("unexpected result: %+v", got)
+	}
+	ln.Close()
 }

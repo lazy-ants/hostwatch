@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	file := fs.String("f", "", "file with one host:port per line (\"-\" for stdin)")
 	timeout := fs.Duration("timeout", 3*time.Second, "per-target dial timeout")
 	workers := fs.Int("workers", 8, "max concurrent checks")
+	asJSON := fs.Bool("json", false, "print results as a JSON array")
 	positional, err := parseInterspersed(fs, args)
 	if err != nil {
 		return 2
@@ -39,6 +41,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	results := checker.CheckAll(context.Background(), &netDialer, targets, *timeout, *workers)
+	if *asJSON {
+		return writeJSON(stdout, results)
+	}
 	tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "STATUS\tLATENCY\tTARGET")
 	down := 0
@@ -55,6 +60,32 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+type jsonResult struct {
+	Target    string  `json:"target"`
+	Up        bool    `json:"up"`
+	LatencyMS float64 `json:"latency_ms"`
+	Error     string  `json:"error,omitempty"`
+}
+
+func writeJSON(w io.Writer, results []checker.Result) int {
+	out := make([]jsonResult, 0, len(results))
+	exit := 0
+	for _, r := range results {
+		jr := jsonResult{Target: r.Target.Addr(), Up: r.Up, LatencyMS: float64(r.Latency.Microseconds()) / 1000}
+		if r.Err != nil {
+			jr.Error = r.Err.Error()
+			exit = 1
+		}
+		out = append(out, jr)
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(out); err != nil {
+		return 2
+	}
+	return exit
 }
 
 // parseInterspersed parses flags that appear before, between or after positional
