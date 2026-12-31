@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net"
 	"strings"
 	"testing"
@@ -108,4 +109,69 @@ func TestRunJSONOutput(t *testing.T) {
 		t.Fatalf("unexpected result: %+v", got)
 	}
 	ln.Close()
+}
+
+func TestRunTableSaysWhyATargetIsDown(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	dead, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down := ln.Addr().String(), dead.Addr().String()
+	dead.Close()
+
+	var out, errb bytes.Buffer
+	if code := run([]string{up, down}, strings.NewReader(""), &out, &errb); code != 1 {
+		t.Fatalf("exit %d, stderr=%q", code, errb.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want a header and 2 rows, got %q", out.String())
+	}
+	if f := strings.Fields(lines[1]); len(f) != 4 || f[0] != "UP" || f[3] != "-" {
+		t.Errorf("up row = %q", lines[1])
+	}
+	if !strings.HasPrefix(lines[2], "DOWN") || !strings.HasSuffix(lines[2], "connection refused") {
+		t.Errorf("down row = %q", lines[2])
+	}
+	if n := strings.Count(lines[2], down); n != 1 {
+		t.Errorf("address appears %d times in %q", n, lines[2])
+	}
+}
+
+func TestReason(t *testing.T) {
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "nope.invalid"}}, "lookup nope.invalid: no such host"},
+		{&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("i/o timeout")}, "i/o timeout"},
+		{errors.New("boom"), "boom"},
+	}
+	for _, c := range cases {
+		if got := reason(c.err); got != c.want {
+			t.Errorf("reason(%v) = %q, want %q", c.err, got, c.want)
+		}
+	}
+}
+
+func TestRunRejectsATimeoutNoTargetCanMeet(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	for _, timeout := range []string{"0", "-1s"} {
+		var out, errb bytes.Buffer
+		if code := run([]string{"-timeout", timeout, ln.Addr().String()}, strings.NewReader(""), &out, &errb); code != 2 {
+			t.Errorf("-timeout %s: exit %d, want 2", timeout, code)
+		}
+		if out.Len() != 0 || !strings.Contains(errb.String(), "-timeout") {
+			t.Errorf("-timeout %s: stdout=%q stderr=%q", timeout, out.String(), errb.String())
+		}
+	}
 }

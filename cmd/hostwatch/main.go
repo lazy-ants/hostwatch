@@ -4,9 +4,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -29,6 +31,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return 2
 	}
+	if *timeout <= 0 {
+		// No dial can finish in time, so every target would be reported as down.
+		fmt.Fprintf(stderr, "error: -timeout must be greater than 0, got %s\n", *timeout)
+		return 2
+	}
 
 	targets, err := loadTargets(*file, positional, stdin)
 	if err != nil {
@@ -45,21 +52,31 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return writeJSON(stdout, results)
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "STATUS\tLATENCY\tTARGET")
+	fmt.Fprintln(tw, "STATUS\tLATENCY\tTARGET\tERROR")
 	down := 0
 	for _, r := range results {
-		status := "UP"
+		status, why := "UP", "-"
 		if !r.Up {
-			status = "DOWN"
+			status, why = "DOWN", reason(r.Err)
 			down++
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", status, r.Latency.Round(time.Millisecond), r.Target.Addr())
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", status, r.Latency.Round(time.Millisecond), r.Target.Addr(), why)
 	}
 	tw.Flush()
 	if down > 0 {
 		return 1
 	}
 	return 0
+}
+
+// reason shortens a dial error for the table: the "dial tcp <address>:" part that net adds
+// would repeat the target column.
+func reason(err error) string {
+	var op *net.OpError
+	if errors.As(err, &op) && op.Err != nil {
+		return op.Err.Error()
+	}
+	return err.Error()
 }
 
 type jsonResult struct {

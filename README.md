@@ -6,13 +6,14 @@ A small Go CLI that checks TCP reachability of `host:port` targets concurrently 
 
 ```
 $ hostwatch -f hosts.example
-STATUS  LATENCY  TARGET
-UP      41ms     example.com:443
-UP      23ms     github.com:22
-DOWN    3s       127.0.0.1:5432
+STATUS  LATENCY  TARGET           ERROR
+UP      41ms     example.com:443  -
+UP      23ms     github.com:22    -
+DOWN    0s       127.0.0.1:5432   connect: connection refused
 ```
 
 Add `-json` for machine-readable output (`[{"target","up","latency_ms","error"}]`).
+`ERROR` says why a target is down: refused, timed out or a name that does not resolve.
 Flags may appear before or after the targets.
 
 Exit code: `0` all up, `1` at least one down, `2` usage error.
